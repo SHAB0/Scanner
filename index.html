@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Сканер товарів — демо</title>
-<meta name="claude:search" content="Демо гри-сканера товарів: гравець сканує штрихкод фронтальною камерою або фото, і гра показує картку товару з назвою, категорією, ціною та рідкістю. Кожен штрихкод стає своїм ігровим товаром, який додається в чек. Схоже на касу супермаркету з червоним лазером сканера.">
+<meta name="claude:search" content="Демо гри-сканера товарів: гравець сканує штрихкод камерою телефона або фото, і гра показує картку товару з назвою, категорією, ціною та рідкістю. Кожен штрихкод стає своїм ігровим товаром, який додається в чек. Схоже на касу супермаркету з червоним лазером сканера.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -27,7 +27,7 @@ main{max-width:1100px;margin:auto;padding:16px;display:grid;gap:16px;grid-templa
 .scan{background:#141414;border-radius:18px;padding:12px;color:#fff}
 .view{position:relative;aspect-ratio:4/3;border-radius:12px;overflow:hidden;background:#000;display:grid;place-items:center}
 video,.view img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-video{transform:scaleX(-1)}
+video.front{transform:scaleX(-1)}
 .view img{object-fit:contain}
 .frame{position:absolute;inset:22% 12%;border:3px solid rgba(255,255,255,.85);border-radius:10px;pointer-events:none}
 .laser{position:absolute;left:8px;right:8px;height:3px;background:var(--laser);box-shadow:0 0 12px 3px var(--laser);top:50%;animation:sweep 1.6s ease-in-out infinite alternate}
@@ -51,13 +51,14 @@ button:focus-visible,label:focus-within,input:focus-visible{outline:3px solid #4
   <div class="view" id="view">
     <video id="vid" playsinline muted hidden></video>
     <img id="shot" alt="Фото штрихкоду" hidden>
-    <div class="idle" id="idle"><b>Наведи штрихкод на фронтальну камеру</b>Тримай товар 15–25 см від екрана, штрихкодом до себе.</div>
+    <div class="idle" id="idle"><b>Наведи задню камеру на штрихкод</b>Тримай телефон 10–20 см від товару, штрихкод — у рамці.</div>
     <div class="frame" id="frame" hidden><div class="laser"></div></div>
   </div>
   <div class="status" id="status" role="status">Готово до сканування.</div>
   <div class="btns">
     <button class="b1" id="camBtn">Увімкнути камеру</button>
-    <label class="b2">Сфотографувати штрихкод<input id="file" type="file" accept="image/*" capture="user" hidden></label>
+    <button class="b2" id="flipBtn">Камера: задня</button>
+    <label class="b2">Сфотографувати штрихкод<input id="file" type="file" accept="image/*" capture="environment" hidden></label>
     <button class="b3" id="testBtn">Тест без камери</button>
   </div>
   <form class="manual" id="manual"><input id="code" inputmode="numeric" placeholder="або введи штрихкод" aria-label="Штрихкод вручну"><button>OK</button></form>
@@ -116,7 +117,7 @@ const CATS=[
 ];
 const RAR=['звичайний','рідкісний','епічний','легендарний'];
 const DEMO=['4820000000017','4820024700016','5900259000002','4823063101012','8000500037560','4011100005006'];
-let custom={},cart=[],cur=null,stream=null,timer=0,detector=null,zx=null,last='',lastT=0,ac=null;
+let facing='environment',custom={},cart=[],cur=null,stream=null,timer=0,detector=null,zx=null,last='',lastT=0,ac=null;
 try{custom=JSON.parse(localStorage.getItem('scanNames')||'{}')}catch(e){}
 
 function hash(s){let h=2166136261;for(const c of s){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}return h>>>0}
@@ -182,11 +183,12 @@ async function decode(src,w,h){
 
 async function startCam(){
   if(stream){stopCam();return}
+  $('vid').classList.toggle('front',facing==='user');
   if(!window.isSecureContext||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
     status('Браузер не дає камеру цій сторінці: її треба відкрити через https (або як файл у Chrome на комп’ютері). Зараз адреса: '+location.protocol+'//'+location.host);return;
   }
   try{
-    try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280},height:{ideal:720}},audio:false})}
+    try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1280},height:{ideal:720}},audio:false})}
     catch(e1){if(e1.name==='NotAllowedError'||e1.name==='SecurityError')throw e1;stream=await navigator.mediaDevices.getUserMedia({video:true,audio:false})}
   }catch(e){
     stream=null;
@@ -216,6 +218,7 @@ function stopCam(){
 }
 
 $('camBtn').onclick=()=>{beepInit();startCam()};
+$('flipBtn').onclick=async()=>{facing=facing==='environment'?'user':'environment';$('flipBtn').textContent='Камера: '+(facing==='user'?'фронтальна':'задня');$('file').setAttribute('capture',facing);if(stream){stopCam();await startCam()}};
 function beepInit(){try{ac=ac||new AudioContext();ac.resume()}catch(e){}}
 $('file').onchange=async e=>{
   const f=e.target.files[0];if(!f)return;beepInit();if(stream)stopCam();
