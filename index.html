@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Сканер товарів — демо</title>
+<meta name="claude:search" content="Демо гри-сканера товарів: гравець сканує штрихкод фронтальною камерою або фото, і гра показує картку товару з назвою, категорією, ціною та рідкістю. Кожен штрихкод стає своїм ігровим товаром, який додається в чек. Схоже на касу супермаркету з червоним лазером сканера.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f4f1,#101210);--card:light-dark(#fff,#1b1e1b);--ink:light-dark(#141414,#f1f1ec);--mute:light-dark(#5d5f5a,#a6a9a2);--tag:#ffd400;--laser:#ff2d2d;--green:#0f7a43;--line:light-dark(#e2e2dc,#2b2f2b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip}
+button,input{font:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{background:#141414;color:#fff;padding:18px 16px 14px}
+header div{max-width:1100px;margin:auto;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+h1{margin:0;font-size:clamp(26px,6vw,40px);line-height:1.05;font-weight:800}
+header span{background:var(--tag);color:#141414;font-weight:600;font-size:13px;padding:2px 8px;border-radius:4px}
+main{max-width:1100px;margin:auto;padding:16px;display:grid;gap:16px;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}
+@media(max-width:780px){main{grid-template-columns:minmax(0,1fr)}}
+.scan{background:#141414;border-radius:18px;padding:12px;color:#fff}
+.view{position:relative;aspect-ratio:4/3;border-radius:12px;overflow:hidden;background:#000;display:grid;place-items:center}
+video,.view img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+video{transform:scaleX(-1)}
+.view img{object-fit:contain}
+.frame{position:absolute;inset:22% 12%;border:3px solid rgba(255,255,255,.85);border-radius:10px;pointer-events:none}
+.laser{position:absolute;left:8px;right:8px;height:3px;background:var(--laser);box-shadow:0 0 12px 3px var(--laser);top:50%;animation:sweep 1.6s ease-in-out infinite alternate}
+@keyframes sweep{from{top:8%}to{top:88%}}
+.idle{position:relative;text-align:center;padding:20px;color:#cfcfca;font-size:15px;max-width:30ch}
+.idle b{display:block;color:#fff;font-size:20px;margin-bottom:6px}
+.status{min-height:24px;margin:10px 2px 8px;font-size:14px;color:#d8d8d2}
+.btns{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.btns button,.btns label{min-height:48px;border:0;border-radius:10px;font-weight:600;cursor:pointer;display:grid;place-items:center;padding:8px 10px;text-align:center}
+.b1{background:var(--tag);color:#141414}
+.b2{background:#fff;color:#141414}
+.b3{background:#2c2f2c;color:#fff}
+button:focus-visible,label:focus-within,input:focus-visible{outline:3px solid #4da3ff;outline-offset:2px}
+.manual{display:flex;gap:8px;margin-top:8px}
+.manual input{flex:1;min-height:44px;border-radius:10px;border:0;padding:0 12px;font-size:16px;background:#2c2f2c;color:#fff}
+.manual button{min-height:44px;border:0;border-radius:10px;padding:0 14px;background:#2c2f2c;color:#fff;font-weight:600}
+</style>
+<header><div><h1>Сканер товарів</h1><span>демо гри</span></div></header>
+<main>
+<section class="scan">
+  <div class="view" id="view">
+    <video id="vid" playsinline muted hidden></video>
+    <img id="shot" alt="Фото штрихкоду" hidden>
+    <div class="idle" id="idle"><b>Наведи штрихкод на фронтальну камеру</b>Тримай товар 15–25 см від екрана, штрихкодом до себе.</div>
+    <div class="frame" id="frame" hidden><div class="laser"></div></div>
+  </div>
+  <div class="status" id="status" role="status">Готово до сканування.</div>
+  <div class="btns">
+    <button class="b1" id="camBtn">Увімкнути камеру</button>
+    <label class="b2">Сфотографувати штрихкод<input id="file" type="file" accept="image/*" capture="user" hidden></label>
+    <button class="b3" id="testBtn">Тест без камери</button>
+  </div>
+  <form class="manual" id="manual"><input id="code" inputmode="numeric" placeholder="або введи штрихкод" aria-label="Штрихкод вручну"><button>OK</button></form>
+</section>
+
+<style>
+.side{display:grid;gap:16px;align-content:start}
+.prod{background:var(--card);border-radius:18px;padding:18px;border:1px solid var(--line)}
+.prod.pop{animation:pop .35s ease-out}
+@keyframes pop{from{transform:scale(.94);opacity:.3}to{transform:none;opacity:1}}
+.top{display:flex;gap:14px;align-items:center}
+.pic{width:76px;height:76px;flex:none;border-radius:14px;display:grid;place-items:center;font-weight:800;font-size:34px;color:#fff}
+.prod h2{margin:0;font-size:24px;line-height:1.1}
+.cat{color:var(--mute);font-size:14px}
+.price{display:inline-block;margin-top:14px;background:var(--tag);color:#141414;font-weight:800;font-size:34px;line-height:1;padding:10px 14px;border-radius:6px}
+.price small{font-size:16px;font-weight:600}
+.meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;font-size:14px}
+.meta span{border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+.r0{color:var(--mute)}.r1{color:#1f7ae0;border-color:#1f7ae0!important}.r2{color:#9b3fe0;border-color:#9b3fe0!important}.r3{color:#141414;background:var(--tag);border-color:var(--tag)!important;font-weight:600}
+.empty{color:var(--mute)}
+.rename{margin-top:12px;background:none;border:1px solid var(--line);color:var(--ink);border-radius:10px;min-height:44px;padding:0 14px;cursor:pointer}
+.rn{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.rn input{flex:1 1 160px;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 10px;font-size:16px;background:var(--bg);color:var(--ink)}
+.rn button{min-height:44px;border:0;border-radius:10px;padding:0 14px;background:var(--ink);color:var(--bg);font-weight:600}
+.receipt{background:var(--card);border-radius:18px;padding:18px;border:1px solid var(--line)}
+.receipt h3{margin:0 0 8px;font-size:18px}
+.receipt ol{margin:0;padding:0;list-style:none;max-height:260px;overflow:auto}
+.receipt li{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px dashed var(--line);font-size:15px}
+.total{display:flex;justify-content:space-between;align-items:center;margin-top:10px;font-weight:800;font-size:22px}
+.clear{background:none;border:0;color:var(--mute);text-decoration:underline;cursor:pointer;min-height:44px;font-size:14px}
+.note{font-size:13px;color:var(--mute);margin:0}
+</style>
+<section class="side">
+  <div class="prod" id="prod"><p class="empty">Тут з’явиться товар після сканування.</p></div>
+  <div class="receipt">
+    <h3>Чек</h3>
+    <ol id="list"></ol>
+    <div class="total"><span>Разом</span><span id="sum">0,00 ₴</span></div>
+    <button class="clear" id="clearBtn">Очистити чек</button>
+  </div>
+  <p class="note">Каталог ігровий: кожен штрихкод перетворюється на свій вигаданий товар (той самий код — завжди той самий товар). Назву можна змінити — вона запам’ятається на цьому пристрої.</p>
+</section>
+</main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const CATS=[
+ ['Молочне','#2a7de1',['Молоко 2,5%','Кефір 1%','Сир кисломолочний','Йогурт полуничний','Масло вершкове','Сметана 20%']],
+ ['Хліб','#b8742a',['Батон нарізний','Хліб житній','Круасан','Багет французький','Лаваш']],
+ ['Напої','#0f9fa8',['Вода мінеральна','Сік апельсиновий','Лимонад','Чай зелений','Кава мелена']],
+ ['Солодощі','#d0357a',['Шоколад молочний','Печиво вівсяне','Цукерки асорті','Вафлі','Зефір']],
+ ['Овочі й фрукти','#0f7a43',['Яблука','Банани','Помідори','Огірки','Картопля']],
+ ['Побут','#5b5f66',['Мило рідке','Губки для посуду','Пральний порошок','Серветки','Зубна паста']],
+ ['Бакалія','#c24a1c',['Гречка','Рис довгий','Макарони','Олія соняшникова','Цукор']]
+];
+const RAR=['звичайний','рідкісний','епічний','легендарний'];
+const DEMO=['4820000000017','4820024700016','5900259000002','4823063101012','8000500037560','4011100005006'];
+let custom={},cart=[],cur=null,stream=null,timer=0,detector=null,zx=null,last='',lastT=0,ac=null;
+try{custom=JSON.parse(localStorage.getItem('scanNames')||'{}')}catch(e){}
+
+function hash(s){let h=2166136261;for(const c of s){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}return h>>>0}
+function product(code){
+  const h=hash(code),c=CATS[h%CATS.length],r=(h>>>20)%100;
+  const rar=r<60?0:r<85?1:r<97?2:3;
+  const base=((h>>>8)%8000+600)/100;
+  return {code,cat:c[0],color:c[1],name:custom[code]||c[2][(h>>>3)%c[2].length],price:Math.round(base*(1+rar*.6)*100)/100,rar};
+}
+const money=n=>n.toFixed(2).replace('.',',')+' ₴';
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function show(p){
+  cur=p;const el=$('prod');
+  el.innerHTML=`<div class="top"><div class="pic" style="background:${p.color}">${esc(p.name[0])}</div><div><h2>${esc(p.name)}</h2><div class="cat">${esc(p.cat)}</div></div></div>
+  <div class="price">${money(p.price).replace(' ₴','')}<small> ₴</small></div>
+  <div class="meta"><span class="r${p.rar}">${RAR[p.rar]}</span><span>штрихкод ${esc(p.code)}</span></div>
+  <button class="rename" id="renBtn">Змінити назву</button>`;
+  el.classList.remove('pop');void el.offsetWidth;el.classList.add('pop');
+  $('renBtn').onclick=rename;
+}
+function rename(){
+  const p=cur;if(!p)return;
+  $('renBtn').outerHTML=`<form class="rn" id="rnForm"><input id="rnIn" value="${esc(p.name)}" aria-label="Нова назва"><button>Зберегти</button></form>`;
+  $('rnIn').focus();
+  $('rnForm').onsubmit=e=>{e.preventDefault();const v=$('rnIn').value.trim();if(!v)return;
+    custom[p.code]=v;try{localStorage.setItem('scanNames',JSON.stringify(custom))}catch(e){}
+    cart.forEach(i=>{if(i.code===p.code)i.name=v});drawCart();show(product(p.code));};
+}
+function drawCart(){
+  $('list').innerHTML=cart.map(i=>`<li><span>${esc(i.name)}</span><span>${money(i.price)}</span></li>`).join('')||'<li class="empty"><span>Поки порожньо</span></li>';
+  $('sum').textContent=money(cart.reduce((a,i)=>a+i.price,0));
+  $('list').scrollTop=1e6;
+}
+function beep(){try{ac=ac||new AudioContext();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=1650;g.gain.value=.12;o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+.12)}catch(e){}if(navigator.vibrate)navigator.vibrate(60)}
+function found(code){
+  const now=Date.now();if(code===last&&now-lastT<2500)return;last=code;lastT=now;
+  const p=product(code);cart.push({code,name:p.name,price:p.price});
+  beep();show(p);drawCart();status('Знайдено: '+p.name);
+}
+const status=t=>$('status').textContent=t;
+
+function loadZX(){
+  if(zx)return zx;
+  zx=new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js';s.onload=()=>ok(window.ZXing);s.onerror=no;document.head.appendChild(s)});
+  return zx;
+}
+async function getDetector(){
+  if(detector!==null)return detector;
+  try{if('BarcodeDetector'in window){const f=await BarcodeDetector.getSupportedFormats();if(f.length){detector=new BarcodeDetector({formats:f});return detector}}}catch(e){}
+  detector=false;return false;
+}
+const cv=document.createElement('canvas');
+async function decode(src,w,h){
+  const d=await getDetector();
+  if(d){try{const r=await d.detect(src);if(r.length)return r[0].rawValue}catch(e){}}
+  const Z=await loadZX();
+  const k=Math.min(1,1280/w);cv.width=w*k|0;cv.height=h*k|0;
+  cv.getContext('2d',{willReadFrequently:true}).drawImage(src,0,0,cv.width,cv.height);
+  const rd=new Z.MultiFormatReader(),hints=new Map();hints.set(Z.DecodeHintType.TRY_HARDER,true);rd.setHints(hints);
+  try{return rd.decode(new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(cv)))).getText()}catch(e){return null}
+}
+
+async function startCam(){
+  if(stream){stopCam();return}
+  if(!window.isSecureContext||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
+    status('Браузер не дає камеру цій сторінці: її треба відкрити через https (або як файл у Chrome на комп’ютері). Зараз адреса: '+location.protocol+'//'+location.host);return;
+  }
+  try{
+    try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280},height:{ideal:720}},audio:false})}
+    catch(e1){if(e1.name==='NotAllowedError'||e1.name==='SecurityError')throw e1;stream=await navigator.mediaDevices.getUserMedia({video:true,audio:false})}
+  }catch(e){
+    stream=null;
+    const why={
+      NotAllowedError:'Доступ до камери заборонено. Натисни на значок замка біля адреси → Дозволи → Камера → Дозволити, і онови сторінку. Якщо сторінка відкрита всередині Claude — там камера заборонена завжди, відкрий її в Chrome/Safari.',
+      SecurityError:'Камеру заблоковано налаштуваннями безпеки. Відкрий сторінку в Chrome/Safari через https.',
+      NotFoundError:'Камеру не знайдено на цьому пристрої.',
+      NotReadableError:'Камера зайнята іншою програмою (Zoom, Камера, Telegram…). Закрий її і спробуй ще раз.',
+      OverconstrainedError:'Камера не підтримує потрібний режим.'
+    }[e.name];
+    status((why||'Не вдалося увімкнути камеру.')+' ['+e.name+']');return;
+  }
+  const v=$('vid');v.srcObject=stream;await v.play();
+  v.hidden=false;$('shot').hidden=true;$('idle').hidden=true;$('frame').hidden=false;
+  $('camBtn').textContent='Вимкнути камеру';status('Сканую… наведи штрихкод у рамку.');
+  getDetector();if(!detector)loadZX().catch(()=>status('Не вдалося завантажити сканер штрихкодів.'));
+  loop();
+}
+async function loop(){
+  if(!stream)return;const v=$('vid');
+  if(v.videoWidth){const c=await decode(v,v.videoWidth,v.videoHeight).catch(()=>null);if(c)found(c)}
+  timer=setTimeout(loop,220);
+}
+function stopCam(){
+  clearTimeout(timer);stream&&stream.getTracks().forEach(t=>t.stop());stream=null;
+  $('vid').hidden=true;$('frame').hidden=true;$('idle').hidden=false;$('camBtn').textContent='Увімкнути камеру';status('Камеру вимкнено.');
+}
+
+$('camBtn').onclick=()=>{beepInit();startCam()};
+function beepInit(){try{ac=ac||new AudioContext();ac.resume()}catch(e){}}
+$('file').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;beepInit();if(stream)stopCam();
+  const url=URL.createObjectURL(f),img=$('shot');img.src=url;img.hidden=false;$('idle').hidden=true;
+  status('Шукаю штрихкод на фото…');
+  await img.decode().catch(()=>{});
+  const c=await decode(img,img.naturalWidth,img.naturalHeight).catch(()=>null);
+  if(c)found(c);else status('Штрихкод не знайдено. Спробуй ближче, рівніше і при кращому світлі.');
+  e.target.value='';
+};
+$('testBtn').onclick=()=>{beepInit();last='';found(DEMO[Math.random()*DEMO.length|0])};
+$('manual').onsubmit=e=>{e.preventDefault();const v=$('code').value.trim();if(!v)return;beepInit();last='';found(v);$('code').value=''};
+$('clearBtn').onclick=()=>{cart=[];drawCart();status('Чек очищено.')};
+
+function start(d){if(d&&Array.isArray(d.cart))cart=d.cart;drawCart()}
+window.claude?.hot?.snapshot(()=>({cart}));
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
